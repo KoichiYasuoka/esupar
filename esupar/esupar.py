@@ -37,7 +37,7 @@ MODELS={
 }
 
 class Esupar(object):
-  def __init__(self,model,lemma=None):
+  def __init__(self,model,lemma=None,trust_remote_code=False):
     import os,numpy
     from transformers import AutoTokenizer,AutoModelForTokenClassification
     from esupar.supar import Parser
@@ -46,7 +46,7 @@ class Esupar(object):
     except:
       from transformers.file_utils import cached_path,hf_bucket_url
       cached_file=lambda x,y:cached_path(hf_bucket_url(x,y))
-    self.tokenizer=AutoTokenizer.from_pretrained(model)
+    self.tokenizer=AutoTokenizer.from_pretrained(model,trust_remote_code=trust_remote_code)
     try:
       self.tokenizerfast=self.tokenizer.is_fast
     except:
@@ -59,22 +59,26 @@ class Esupar(object):
           self.tokenizerfast=True
       except:
         pass
-    self.tagger=AutoModelForTokenClassification.from_pretrained(model)
+    self.tagger=AutoModelForTokenClassification.from_pretrained(model,trust_remote_code=trust_remote_code)
     f=os.path.join(model,"esupar.model")
     if os.path.isfile(f):
       self.parser=Parser.load(f,safe_tensor=True)
-    else:
+    elif trust_remote_code or model.startswith("KoichiYasuoka/"):
       try:
         f=cached_file(model,"esupar.model")
         self.parser=Parser.load(f,safe_tensor=True)
       except:
         f=None
+    else:
+      f=None
     if not f:
       f=os.path.join(model,"supar.model")
       if os.path.isfile(f):
         self.parser=Parser.load(f)
-      else:
+      elif trust_remote_code:
         self.parser=Parser.load(cached_file(model,"supar.model"))
+      else:
+        self.parser=None
     try:
       for x in self.parser.transform.flattened_fields:
         if x.fn:
@@ -279,8 +283,8 @@ class Esupar(object):
     v["offset_mapping"]=w
     return v
 
-def load(model="ja",lemma=None):
+def load(model="ja",lemma=None,trust_remote_code=False):
   if model in MODELS:
     model=MODELS[model]
-  return Esupar(model,lemma)
+  return Esupar(model,lemma,trust_remote_code)
 
